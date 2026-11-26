@@ -1,22 +1,31 @@
-name: Docker CI pipeline
+
+name: Docker CI/CD Pipeline
 
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
 jobs:
-  build-and-test:
+  build-test-publish:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Check Repository
+      - name: Checkout repository
         uses: actions/checkout@v4
+
       - name: Check website file
         run: test -f index.html
-      - name: Build docker image
-        run: docker build -t devops-demo:ci . 
-      - name: Test website inside docker
+
+      - name: Build Docker image
+        run: docker build -t devops-demo:ci .
+
+      - name: Test website inside Docker
         run: |
           docker run -d --name devops-ci-test -p 8081:80 devops-demo:ci
           for i in {1..15}; do
@@ -29,3 +38,20 @@ jobs:
           echo "Website test failed!"
           docker logs devops-ci-test
           exit 1
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish Docker image
+        if: github.event_name == 'push'
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker build -t "$IMAGE:latest" -t "$IMAGE:${GITHUB_SHA}" .
+          docker push "$IMAGE:latest"
+          docker push "$IMAGE:${GITHUB_SHA}"
+  
