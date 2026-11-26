@@ -1,0 +1,31 @@
+name: Docker CI pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check Repository
+        uses: actions/checkout@v4
+      - name: Check website file
+        run: test -f index.html
+      - name: Build docker image
+        run: docker build -t devops-demo:ci . 
+      - name: Test website inside docker
+        run: |
+          docker run -d --name devops-ci-test -p 8081:80 devops-demo:ci
+          for i in {1..15}; do
+            if curl --fail --silent http://localhost:8081/ | grep -q "DevOps Automation Project"; then
+              echo "Website test passed!"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Website test failed!"
+          docker logs devops-ci-test
+          exit 1
